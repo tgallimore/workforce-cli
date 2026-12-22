@@ -62,6 +62,14 @@ await environment.reset() // clears mocks and the request log, restores the base
 
 Anonymous mutations cannot be matched by name; use `mockOperationContaining()` on the query text. Mocks used by only one spec stay in its folder; move one to `e2e/mocks/` only when a second spec needs it. Take operation names and response shapes from the service code under `src/commands/`. Call `environment.reset()` in `beforeEach` so specs stay independent.
 
+### Import tests
+
+The import specs keep synthetic export inputs separately from GraphQL responses and write them into a temporary directory per test. For a dependency reference, use a base64 GraphQL global ID with the appropriate entity kind and return a distinct target ID from the mock; assert that the later mutation uses the target ID.
+
+Static list responses describe which target entities already exist. Assert mutation names, variables, ordering, counts and exit status rather than relying on a successful mock response. When a later CLI invocation must read a previous mutation, a spec-local stateful handler can model that behavior; recreate it for each test and still assert the original requests. These mocks verify CLI behavior, not persistence or schema validation by the real API.
+
+Import backups are enabled by default. Use `--no-backup` when testing unrelated behavior, and use an isolated `--backup-dir` when testing snapshots, the manifest and the journal.
+
 ## Packaging
 
 To try a production build the way it will be installed by end users, pack it into a tarball and install that globally instead of publishing:
