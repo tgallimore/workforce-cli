@@ -13,6 +13,24 @@ export const listAudiences = (nodes: object[]) =>
   mockQuery('ListContentGenerationAudiences', {data: {node: {contentGenerationAudiences: connection(nodes)}}})
 export const listTones = (nodes: object[]) =>
   mockQuery('GetContentGenerationTones', {data: {node: {contentGenerationTones: connection(nodes)}}})
+export const listExtensions = (nodes: object[]) =>
+  mockQuery('ListExtensions', {data: {node: {extensions: connection(nodes)}}})
+export const listReleases = (nodes: object[]) =>
+  mockQuery('ListExtensionReleases', {data: {node: {releases: connection(nodes)}}})
+export const listInstances = (nodes: object[]) =>
+  mockQuery('ListExtensionInstances', {data: {node: {extensionInstances: nodes}}})
+export const listBrands = (nodes: object[]) =>
+  mockQuery('ListContentGenerationBrandVoices', {data: {node: {contentGenerationBrandVoices: connection(nodes)}}})
+export const listTemplates = (nodes: object[]) =>
+  mockQuery('ListContentGenerationBriefTemplates', {data: {node: {contentGenerationBriefTemplates: nodes}}})
+export const listModels = (entries: object[]) =>
+  mockQuery('GetContentGenerationModels', {data: {node: {contentGenerationModels: entries}}})
+export const listWebhooks = (nodes: object[]) =>
+  mockQuery('ListWebhookListeners', {data: {node: {webhookListeners: connection(nodes)}}})
+
+/** Successful named mutation response with the target entity ID. */
+export const mutation = (operation: string, field: string, id: string) =>
+  mockMutation(operation, {data: {[field]: {id}}})
 
 export const createFlow = () => mockMutation('CreateContentFlow', {data: {createContentFlow: {id: newFlowId}}})
 export const updateFlow = () => mockMutation('UpdateContentFlow', {data: {updateContentFlow: {id: existingFlowId}}})
