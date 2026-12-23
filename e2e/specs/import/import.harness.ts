@@ -13,6 +13,8 @@ import {inRecordedTerminal} from '../../support/terminal.js'
 const repoRoot = fileURLToPath(new URL('../../..', import.meta.url))
 export const quote = (value: string) => `'${value.replaceAll("'", String.raw`'\''`)}'`
 export const jsonl = (items: object[]) => items.map((item) => JSON.stringify(item)).join('\n')
+export const normalizeLog = (text: string, workdir: string) =>
+  text.replaceAll(workdir, '<workdir>').replaceAll(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, '<timestamp>')
 
 type Counts = {created: number; failed: number; skipped: number; updated: number}
 export type ImportResult = {counts: Counts; dryRun: boolean; total: number}
@@ -45,8 +47,8 @@ export function useImportHarness() {
     await environment.stop()
   })
 
-  const inTerminal = (callback: Parameters<typeof inRecordedTerminal>[1]) =>
-    inRecordedTerminal({cols: 120, cwd: repoRoot, env: environment.env, rows: 35}, callback)
+  const inTerminal = (callback: Parameters<typeof inRecordedTerminal>[1], cols = 120) =>
+    inRecordedTerminal({cols, cwd: repoRoot, env: {...environment.env, OCLIF_COLUMNS: '300'}, rows: 35}, callback)
   const mutations = () => environment.requests({type: 'mutation'})
 
   async function writeInput(name: string, items: object[]): Promise<string> {
@@ -61,6 +63,10 @@ export function useImportHarness() {
 
   async function result<T>(): Promise<T> {
     return JSON.parse(await readFile(output, 'utf8')) as T
+  }
+
+  async function outputText(): Promise<string> {
+    return (await readFile(output, 'utf8')).replaceAll(workdir, '<workdir>')
   }
 
   async function runJson<T>(command: string): Promise<T> {
@@ -93,6 +99,7 @@ export function useImportHarness() {
     get output() {
       return output
     },
+    outputText,
     result,
     runJson,
     get workdir() {
@@ -106,7 +113,12 @@ export function useImportHarness() {
 type ImportHarness = ReturnType<typeof useImportHarness>
 
 /** Register the common empty-file check in the owning entity's spec. */
-export function testEmptyImport(harness: ImportHarness, command: string, dependency: boolean): void {
+export function testEmptyImport(
+  harness: ImportHarness,
+  command: string,
+  dependency: boolean,
+  assertError: (error: string) => void,
+): void {
   it(`${command} import rejects an empty file without API calls`, async () => {
     const file = path.join(harness.workdir, 'empty.json')
     const error = path.join(harness.workdir, 'error.txt')
@@ -120,7 +132,7 @@ export function testEmptyImport(harness: ImportHarness, command: string, depende
       await terminal.waitCommand()
       await terminal.expectExitCode(2)
     })
-    expect(await readFile(error, 'utf8')).toMatch(/No .+ found/)
+    assertError((await readFile(error, 'utf8')).replaceAll(harness.workdir, '<workdir>'))
     expect(harness.environment.requests()).toEqual([])
   })
 }
@@ -128,7 +140,12 @@ export function testEmptyImport(harness: ImportHarness, command: string, depende
 /** Register missing-dependency checks for both import modes in the owning entity's spec. */
 export function testUnresolvedDependencies(
   harness: ImportHarness,
-  options: {command: string; item: object; list: () => RequestHandler; missing: string},
+  options: {
+    assertOutput: (output: string, log: string, withDependencies: boolean) => void
+    command: string
+    item: object
+    list: () => RequestHandler
+  },
 ): void {
   it.each([
     {label: 'resolve-only', withDependencies: false},
@@ -145,6 +162,6 @@ export function testUnresolvedDependencies(
 
     expect(summary.counts).toMatchObject({created: 0, failed: 0, skipped: 1, updated: 0})
     expect(harness.mutations()).toEqual([])
-    expect(await readFile(log, 'utf8')).toContain(options.missing)
+    options.assertOutput(await harness.outputText(), normalizeLog(await readFile(log, 'utf8'), harness.workdir), withDependencies)
   })
 }

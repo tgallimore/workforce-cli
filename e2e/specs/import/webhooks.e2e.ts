@@ -4,7 +4,7 @@ import path from 'node:path'
 import {describe, expect, it} from 'vitest'
 
 import {mockMutation} from '../../mocks/api.js'
-import {type ImportResult, quote, testEmptyImport, useImportHarness} from './import.harness.js'
+import {type ImportResult, normalizeLog, quote, testEmptyImport, useImportHarness} from './import.harness.js'
 import {listWebhooks} from './import.mocks.js'
 
 const harness = useImportHarness()
@@ -40,6 +40,40 @@ describe('webhooks import', () => {
     const summary = await runJson<ImportResult>(
       `webhooks import --file ${quote(file)} --force --no-backup --log-file ${quote(log)}`,
     )
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 1,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 1,
+          "updated": 1
+        },
+        "dryRun": false,
+        "outcomes": [
+          {
+            "action": "updated",
+            "targetId": "target-existing",
+            "label": "Existing webhook",
+            "sourceId": "source-existing"
+          },
+          {
+            "action": "created",
+            "targetId": "target-new",
+            "label": "New webhook",
+            "sourceId": "source-new"
+          },
+          {
+            "action": "skipped",
+            "reason": "Missing or placeholder HMAC secret in the import data",
+            "label": "Secured webhook",
+            "sourceId": "source-secret"
+          }
+        ],
+        "total": 3
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 1, failed: 0, skipped: 1, updated: 1})
     expect(mutations().map((request) => request.operation)).toEqual(['UpdateWebhookListener', 'CreateWebhookListener'])
@@ -49,7 +83,14 @@ describe('webhooks import', () => {
     expect(harness.environment.requests({operation: 'CreateWebhookListener'})).toMatchObject([
       {variables: {cmsHubId: 'hub-1', label: 'New webhook', security: {none: {dangerouslyAllowUnauthenticated: true}}}},
     ])
-    expect(await readFile(log, 'utf8')).toContain('Missing or placeholder HMAC secret')
+    expect(normalizeLog(await readFile(log, 'utf8'), harness.workdir)).toMatchInlineSnapshot(`
+      "# <timestamp> — import 3 webhook(s)
+      <timestamp> [INFO]  Secret {{WORKFORCE_CLI:WEBHOOKS:Secured webhook:SECRET}} in "<workdir>/webhooks.jsonl" was not replaced by --secrets-file
+      <timestamp> [INFO]  Updated webhook "Existing webhook"
+      <timestamp> [INFO]  Created webhook "New webhook"
+      <timestamp> [INFO]  Skipped webhook "Secured webhook" (Missing or placeholder HMAC secret in the import data)
+      "
+    `)
   })
 
   it('substitutes a webhook secret before sending the create mutation', async () => {
@@ -71,6 +112,27 @@ describe('webhooks import', () => {
     const summary = await runJson<ImportResult>(
       `webhooks import --file ${quote(file)} --force --no-backup --secrets-file ${quote(secrets)}`,
     )
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 1,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 0,
+          "updated": 0
+        },
+        "dryRun": false,
+        "outcomes": [
+          {
+            "action": "created",
+            "targetId": "target-webhook",
+            "label": "Secured"
+          }
+        ],
+        "total": 1
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 1, failed: 0, skipped: 0, updated: 0})
     expect(mutations().map((request) => request.operation)).toEqual(['CreateWebhookListener'])
@@ -79,5 +141,10 @@ describe('webhooks import', () => {
     ])
   })
 
-  testEmptyImport(harness, 'webhooks', false)
+  testEmptyImport(harness, 'webhooks', false, (error) => {
+    expect(error).toMatchInlineSnapshot(`
+      " ›   Error: No webhooks found in "<workdir>/empty.json"
+      "
+    `)
+  })
 })

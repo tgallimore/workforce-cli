@@ -18,6 +18,36 @@ describe('hubs import', () => {
     harness.environment.use(listTones([]), createTone(), listAudiences([]), createAudience(), listFlows([]), createFlow())
 
     const summary = await runJson<HubResult>(`hubs import --dir ${quote(harness.dependencies)} --force --no-backup`)
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "tone": {
+            "created": 1,
+            "deleted": 0,
+            "failed": 0,
+            "skipped": 0,
+            "updated": 0
+          },
+          "audience": {
+            "created": 1,
+            "deleted": 0,
+            "failed": 0,
+            "skipped": 0,
+            "updated": 0
+          },
+          "flow": {
+            "created": 1,
+            "deleted": 0,
+            "failed": 0,
+            "skipped": 0,
+            "updated": 0
+          }
+        },
+        "dryRun": false,
+        "total": 3
+      }
+      "
+    `)
 
     expect(summary.total).toBe(3)
     expect(summary.counts).toMatchObject({
@@ -37,9 +67,14 @@ describe('hubs import', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit(`node bin/run.js hubs import --dir ${quote(harness.dependencies)} --force --no-backup`)
       await terminal.waitCommand()
-      await terminal.getByText('No entities found').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(harness.workdir, '<workdir>')).toMatchInlineSnapshot(`
+        "> node bin/run.js hubs import --dir '<workdir>/dependencies' --force --no-backup
+         ›   Error: No entities found in <workdir>/dependencies
+        >"
+      `)
       await terminal.expectExitCode(2)
-    })
+    }, 300)
     expect(harness.environment.requests()).toEqual([])
   })
 
@@ -51,7 +86,10 @@ describe('hubs import', () => {
       await terminal.waitCommand()
       await terminal.expectExitCode(2)
     })
-    expect(await readFile(error, 'utf8')).toContain('is a backup of hub')
+    expect((await readFile(error, 'utf8')).replaceAll(harness.workdir, '<workdir>')).toMatchInlineSnapshot(`
+      " ›   Error: <workdir>/dependencies is a backup of hub "other-hub" (profile "source"), but profile "e2e" is assigned to hub "hub-1". Use --profile to target the hub it was taken from.
+      "
+    `)
     expect(harness.environment.requests()).toEqual([])
   })
 })

@@ -3,8 +3,8 @@ import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 import {describe, expect, it} from 'vitest'
 
-import {audiences, dependencyFlow, existingFlow, existingFlowId, flowInputs, newFlowId, sourceAudienceId, targetAudience, targetAudienceId} from './import.fixtures.js'
-import {type DependencyImportResult, type ImportResult, quote, testEmptyImport, useImportHarness} from './import.harness.js'
+import {audiences, dependencyFlow, existingFlow, existingFlowId, flowInputs, newFlowId, targetAudience, targetAudienceId} from './import.fixtures.js'
+import {type DependencyImportResult, type ImportResult, normalizeLog, quote, testEmptyImport, useImportHarness} from './import.harness.js'
 import {createAudience, createFlow, getExistingFlow, listAudiences, listFlows, statefulFlows, updateFlow} from './import.mocks.js'
 
 const harness = useImportHarness()
@@ -18,6 +18,21 @@ describe('flows import', () => {
     const summary = await runJson<ImportResult>(
       `flows import --file ${quote(file)} --dependencies-dir ${quote(harness.dependencies)} --force --no-backup`,
     )
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 1,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 0,
+          "updated": 1
+        },
+        "dependencies": {},
+        "dryRun": false,
+        "total": 2
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 1, failed: 0, skipped: 0, updated: 1})
     expect(mutations().map((request) => request.operation)).toEqual(['UpdateContentFlow', 'CreateContentFlow'])
@@ -39,12 +54,63 @@ describe('flows import', () => {
       )
       await terminal.waitCommand()
       await terminal.expectExitCode(0)
+      expect(await harness.outputText()).toMatchInlineSnapshot(`
+        "{
+          "counts": {
+            "created": 1,
+            "deleted": 0,
+            "failed": 0,
+            "skipped": 0,
+            "updated": 1
+          },
+          "dependencies": {},
+          "dryRun": false,
+          "total": 2
+        }
+        "
+      `)
       expect((await result<ImportResult>()).counts).toMatchObject({created: 1, failed: 0, updated: 1})
 
       for (const [id, description] of [[existingFlowId, 'Updated description'], [newFlowId, 'New description']]) {
         await terminal.submit(`node bin/run.js flows get --id ${quote(id)} --json > ${quote(harness.output)}`)
         await terminal.waitCommand()
         await terminal.expectExitCode(0)
+        if (id === existingFlowId) {
+          expect(await harness.outputText()).toMatchInlineSnapshot(`
+            "{
+              "cmsHub": {
+                "id": "hub-1"
+              },
+              "createdDate": "2026-01-01T00:00:00.000Z",
+              "description": "Updated description",
+              "flow": "{\\"nodes\\":[]}",
+              "id": "Q29udGVudEZsb3c6dGFyZ2V0LWV4aXN0aW5n",
+              "label": "Existing flow",
+              "lastRunDate": null,
+              "status": "DISABLED",
+              "updatedDate": "2026-01-01T00:00:00.000Z"
+            }
+            "
+          `)
+        } else {
+          expect(await harness.outputText()).toMatchInlineSnapshot(`
+            "{
+              "cmsHub": {
+                "id": "hub-1"
+              },
+              "createdDate": "2026-01-01T00:00:00.000Z",
+              "description": "New description",
+              "flow": "{\\"nodes\\":[]}",
+              "id": "Q29udGVudEZsb3c6dGFyZ2V0LW5ldw==",
+              "label": "New flow",
+              "lastRunDate": null,
+              "status": "DISABLED",
+              "updatedDate": "2026-01-01T00:00:00.000Z"
+            }
+            "
+          `)
+        }
+
         expect(await result()).toMatchObject({description, id})
       }
     })
@@ -66,6 +132,29 @@ describe('flows import', () => {
     const summary = await runJson<DependencyImportResult>(
       `flows import --file ${quote(file)} --dependencies-dir ${quote(harness.dependencies)} --with-dependencies --force --no-backup`,
     )
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 1,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 0,
+          "updated": 0
+        },
+        "dependencies": {
+          "audience": {
+            "created": 1,
+            "deleted": 0,
+            "failed": 0,
+            "skipped": 0,
+            "updated": 0
+          }
+        },
+        "dryRun": false,
+        "total": 1
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 1, failed: 0})
     expect(summary.dependencies.audience).toMatchObject({created: 1, failed: 0})
@@ -84,6 +173,29 @@ describe('flows import', () => {
     const summary = await runJson<ImportResult>(
       `flows import --file ${quote(file)} --dependencies-dir ${quote(harness.dependencies)} --force --no-backup`,
     )
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 1,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 0,
+          "updated": 0
+        },
+        "dependencies": {
+          "audience": {
+            "created": 0,
+            "deleted": 0,
+            "failed": 0,
+            "skipped": 1,
+            "updated": 0
+          }
+        },
+        "dryRun": false,
+        "total": 1
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 1, failed: 0})
     expect(mutations().map((request) => request.operation)).toEqual(['CreateContentFlow'])
@@ -98,10 +210,32 @@ describe('flows import', () => {
     const summary = await runJson<DependencyImportResult>(
       `flows import --file ${quote(file)} --dependencies-dir ${quote(harness.dependencies)} --force --no-backup --log-file ${quote(log)}`,
     )
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 0,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 1,
+          "updated": 0
+        },
+        "dependencies": {},
+        "dryRun": false,
+        "total": 1
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 0, failed: 0, skipped: 1, updated: 0})
     expect(mutations()).toEqual([])
-    expect(await readFile(log, 'utf8')).toContain('The flow definition is not valid JSON')
+    expect(normalizeLog(await readFile(log, 'utf8'), harness.workdir)).toMatchInlineSnapshot(`
+      "# <timestamp> — import 1 flow(s) from "<workdir>/flows.jsonl"
+      <timestamp> [INFO]  Importing 1 flow(s) from "<workdir>/flows.jsonl"...
+      <timestamp> [INFO]  Importing 1 flow(s)...
+      <timestamp> [INFO]  Skipped flow "Existing flow" (The flow definition is not valid JSON)
+      <timestamp> [INFO]  Imported 1 flow(s): 0 created, 0 updated, 0 deleted, 1 skipped, 0 failed
+      "
+    `)
   })
 
   it('previews changes without mutations', async () => {
@@ -111,6 +245,21 @@ describe('flows import', () => {
     const summary = await runJson<ImportResult>(
       `flows import --file ${quote(file)} --dependencies-dir ${quote(harness.dependencies)} --dry-run`,
     )
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 1,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 0,
+          "updated": 1
+        },
+        "dependencies": {},
+        "dryRun": true,
+        "total": 2
+      }
+      "
+    `)
 
     expect(summary.dryRun).toBe(true)
     expect(summary.counts).toMatchObject({created: 1, failed: 0, skipped: 0, updated: 1})
@@ -125,10 +274,32 @@ describe('flows import', () => {
     const summary = await runJson<ImportResult>(
       `flows import --file ${quote(file)} --dependencies-dir ${quote(harness.dependencies)} --with-dependencies --force --no-backup --log-file ${quote(log)}`,
     )
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 0,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 1,
+          "updated": 0
+        },
+        "dependencies": {},
+        "dryRun": false,
+        "total": 1
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 0, failed: 0, skipped: 1, updated: 0})
     expect(mutations()).toEqual([])
-    expect(await readFile(log, 'utf8')).toContain(`audience "${sourceAudienceId}" (not found in the dependency files)`)
+    expect(normalizeLog(await readFile(log, 'utf8'), harness.workdir)).toMatchInlineSnapshot(`
+      "# <timestamp> — import 1 flow(s) and their dependencies from "<workdir>/flows.jsonl"
+      <timestamp> [INFO]  Importing 1 flow(s) and their dependencies from "<workdir>/flows.jsonl"...
+      <timestamp> [INFO]  Importing 1 flow(s)...
+      <timestamp> [INFO]  Skipped flow "Audience flow" (has unresolved dependencies - audience "Q29udGVudEdlbmVyYXRpb25BdWRpZW5jZTpzb3VyY2U=" (not found in the dependency files))
+      <timestamp> [INFO]  Imported 1 flow(s): 0 created, 0 updated, 0 deleted, 1 skipped, 0 failed
+      "
+    `)
   })
 
   it('does not mutate when confirmation is declined', async () => {
@@ -142,8 +313,15 @@ describe('flows import', () => {
       await terminal.type('n')
       await terminal.keyboard.press('Enter')
       await terminal.waitCommand()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(harness.workdir, '<workdir>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows import --file '<workdir>/flows.jsonl' --dependencies-dir '<workdir>/dependencies' --no-backup
+        ✔ You are about to import 2 flow(s). Are you sure? No
+        Aborted
+        >"
+      `)
       await terminal.expectExitCode(130)
-    })
+    }, 300)
 
     expect(mutations()).toEqual([])
   })
@@ -156,16 +334,100 @@ describe('flows import', () => {
     const summary = await runJson<ImportResult>(
       `flows import --file ${quote(file)} --dependencies-dir ${quote(harness.dependencies)} --force --backup-dir ${quote(backup)}`,
     )
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "backup": {
+          "counts": {
+            "created": 0,
+            "deleted": 0,
+            "failed": 0,
+            "skipped": 0,
+            "updated": 1
+          },
+          "dir": "<workdir>/backup",
+          "hint": [
+            "Overwritten entities have been backed up to: <workdir>/backup."
+          ],
+          "snapshots": {
+            "flow": 1
+          }
+        },
+        "counts": {
+          "created": 0,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 0,
+          "updated": 1
+        },
+        "dependencies": {},
+        "dryRun": false,
+        "total": 1
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 0, failed: 0, updated: 1})
+    expect(normalizeLog(await readFile(path.join(backup, 'manifest.json'), 'utf8'), harness.workdir)).toMatchInlineSnapshot(`
+      "{
+        "argv": [
+          "--file",
+          "<workdir>/flows.jsonl",
+          "--dependencies-dir",
+          "<workdir>/dependencies",
+          "--force",
+          "--backup-dir",
+          "<workdir>/backup",
+          "--json"
+        ],
+        "cliVersion": "0.0.0-development",
+        "commandId": "flows:import",
+        "counts": {
+          "created": 0,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 0,
+          "updated": 1
+        },
+        "createdAt": "<timestamp>",
+        "format": "ndjson",
+        "hubId": "hub-1",
+        "journal": "journal.jsonl",
+        "profile": "e2e",
+        "snapshots": {
+          "flow": 1
+        },
+        "version": 1
+      }"
+    `)
     expect(JSON.parse(await readFile(path.join(backup, 'manifest.json'), 'utf8'))).toMatchObject({
       hubId: 'hub-1',
       journal: 'journal.jsonl',
       snapshots: {flow: 1},
     })
     const snapshot = (await readFile(path.join(backup, 'flows.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+    expect(snapshot).toMatchInlineSnapshot(`
+      [
+        {
+          "cmsHub": {
+            "id": "hub-1",
+          },
+          "createdDate": "2026-01-01T00:00:00.000Z",
+          "description": "Old description",
+          "flow": "{"nodes":[]}",
+          "id": "Q29udGVudEZsb3c6dGFyZ2V0LWV4aXN0aW5n",
+          "label": "Existing flow",
+          "lastRunDate": null,
+          "status": "DISABLED",
+          "updatedDate": "2026-01-01T00:00:00.000Z",
+        },
+      ]
+    `)
     expect(snapshot).toMatchObject([{description: 'Old description', id: existingFlowId}])
     const journal = (await readFile(path.join(backup, 'journal.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+    expect(normalizeLog(await readFile(path.join(backup, 'journal.jsonl'), 'utf8'), harness.workdir)).toMatchInlineSnapshot(`
+      "{"action":"updated","at":"<timestamp>","kind":"flow","seq":1,"v":1,"label":"Existing flow","sourceId":"Q29udGVudEZsb3c6c291cmNlLWV4aXN0aW5n","targetId":"Q29udGVudEZsb3c6dGFyZ2V0LWV4aXN0aW5n","previous":{"file":"flows.jsonl","id":"Q29udGVudEZsb3c6dGFyZ2V0LWV4aXN0aW5n"}}
+      "
+    `)
     expect(journal).toMatchObject([
       {action: 'updated', kind: 'flow', previous: {file: 'flows.jsonl', id: existingFlowId}, targetId: existingFlowId},
     ])
@@ -176,5 +438,10 @@ describe('flows import', () => {
     ])
   })
 
-  testEmptyImport(harness, 'flows', true)
+  testEmptyImport(harness, 'flows', true, (error) => {
+    expect(error).toMatchInlineSnapshot(`
+      " ›   Error: No flows found in "<workdir>/empty.json"
+      "
+    `)
+  })
 })

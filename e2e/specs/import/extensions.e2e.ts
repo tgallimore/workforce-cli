@@ -23,6 +23,41 @@ describe('extensions import', () => {
     )
 
     const summary = await runJson<ImportResult>(`extensions import --file ${quote(file)} --force --no-backup`)
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 1,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 1,
+          "updated": 1
+        },
+        "dryRun": false,
+        "outcomes": [
+          {
+            "action": "updated",
+            "targetId": "target-existing",
+            "label": "Existing extension",
+            "sourceId": "source-existing"
+          },
+          {
+            "action": "created",
+            "targetId": "target-new",
+            "label": "New extension",
+            "sourceId": "source-new"
+          },
+          {
+            "action": "skipped",
+            "reason": "managed externally - globally installed and available on every hub",
+            "targetId": "public-extension",
+            "label": "Public extension",
+            "sourceId": "public-extension"
+          }
+        ],
+        "total": 3
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 1, failed: 0, skipped: 1, updated: 1})
     expect(mutations().map((request) => request.operation)).toEqual(['UpdateExtension', 'CreateExtension'])
@@ -43,6 +78,28 @@ describe('extensions import', () => {
     )
 
     const summary = await runJson<ImportResult>(`extensions import --file ${quote(file)} --force --no-backup`)
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 1,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 0,
+          "updated": 0
+        },
+        "dryRun": false,
+        "outcomes": [
+          {
+            "action": "created",
+            "targetId": "RXh0ZW5zaW9uOnRhcmdldA==",
+            "label": "Shared extension",
+            "sourceId": "RXh0ZW5zaW9uOnNvdXJjZQ=="
+          }
+        ],
+        "total": 1
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 1, failed: 0, skipped: 0, updated: 0})
     expect(mutations().map((request) => request.operation)).toEqual(['CreateExtension', 'UpdateExtension'])
@@ -51,5 +108,10 @@ describe('extensions import', () => {
     ])
   })
 
-  testEmptyImport(harness, 'extensions', false)
+  testEmptyImport(harness, 'extensions', false, (error) => {
+    expect(error).toMatchInlineSnapshot(`
+      " ›   Error: No extensions found in "<workdir>/empty.json"
+      "
+    `)
+  })
 })

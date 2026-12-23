@@ -34,7 +34,7 @@ const variablesOf = (operation: string, name: string) =>
   environment.requests({operation}).map((request) => request.variables[name])
 
 const inTerminal = (callback: Parameters<typeof inRecordedTerminal>[1]) =>
-  inRecordedTerminal({cols: 100, cwd: repoRoot, env: environment.env, rows: 30}, callback)
+  inRecordedTerminal({cols: 150, cwd: repoRoot, env: {...environment.env, OCLIF_COLUMNS: '300'}, rows: 30}, callback)
 
 beforeAll(async () => {
   environment = await startFakeEnvironment()
@@ -49,11 +49,11 @@ afterAll(async () => {
 })
 
 const setStatusCommands = [
-  {command: 'enable', initial: 'DISABLED', past: 'Enabled', section: 1, target: 'ENABLED'},
-  {command: 'disable', initial: 'ENABLED', past: 'Disabled', section: 2, target: 'DISABLED'},
+  {command: 'enable', initial: 'DISABLED', section: 1, target: 'ENABLED'},
+  {command: 'disable', initial: 'ENABLED', section: 2, target: 'DISABLED'},
 ] as const
 
-describe.each(setStatusCommands)('flows $command', ({command, initial, past, section, target}) => {
+describe.each(setStatusCommands)('flows $command', ({command, initial, section, target}) => {
   const prompt = `Are you sure you want to ${command} flow "flowA"?`
 
   it(`${section}.1: answering y changes the flow status`, async () => {
@@ -66,12 +66,73 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
       await terminal.type('y')
       await terminal.keyboard.press('Enter')
       await terminal.waitCommand()
-      await terminal.getByText(`${past} flow "flowA"`).expect()
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id flowA
+          ✔ Are you sure you want to enable flow "flowA"? Yes
+          Enabled flow "flowA"
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id flowA
+          ✔ Are you sure you want to disable flow "flowA"? Yes
+          Disabled flow "flowA"
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(0)
       environment.use(getFlowA(target))
       await terminal.submit('node bin/run.js flows get --id flowA --json 2>/dev/null')
       await terminal.waitCommand()
-      await terminal.getByText(`"status": "${target}"`).expect()
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id flowA
+          ✔ Are you sure you want to enable flow "flowA"? Yes
+          Enabled flow "flowA"
+          > node bin/run.js flows get --id flowA --json 2>/dev/null
+          {
+            "cmsHub": {
+              "id": "hub-1"
+            },
+            "createdDate": "2026-01-01T00:00:00.000Z",
+            "description": "Generates product descriptions",
+            "flow": "definitionA",
+            "id": "flowA",
+            "label": "Product descriptions",
+            "lastRunDate": null,
+            "status": "ENABLED",
+            "updatedDate": "2026-01-02T00:00:00.000Z"
+          }
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id flowA
+          ✔ Are you sure you want to disable flow "flowA"? Yes
+          Disabled flow "flowA"
+          > node bin/run.js flows get --id flowA --json 2>/dev/null
+          {
+            "cmsHub": {
+              "id": "hub-1"
+            },
+            "createdDate": "2026-01-01T00:00:00.000Z",
+            "description": "Generates product descriptions",
+            "flow": "definitionA",
+            "id": "flowA",
+            "label": "Product descriptions",
+            "lastRunDate": null,
+            "status": "DISABLED",
+            "updatedDate": "2026-01-02T00:00:00.000Z"
+          }
+          >"
+        `)
+      }
+
+      await terminal.expectExitCode(0)
       expect(mutationStatuses()).toEqual([target])
     })
   })
@@ -86,7 +147,23 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
       await terminal.type('n')
       await terminal.keyboard.press('Enter')
       await terminal.waitCommand()
-      await terminal.getByText('Aborted').expect()
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id flowA
+          ✔ Are you sure you want to enable flow "flowA"? No
+          Aborted
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id flowA
+          ✔ Are you sure you want to disable flow "flowA"? No
+          Aborted
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(130)
       expect(mutationFields()).toEqual([])
     })
@@ -99,8 +176,21 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
     await inTerminal(async (terminal) => {
       await terminal.submit(`node bin/run.js flows ${command} --id flowA --force`)
       await terminal.waitCommand()
-      await terminal.getByText(`${past} flow "flowA"`).expect()
-      await terminal.getByText('Are you sure').expect({not: true})
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id flowA --force
+          Enabled flow "flowA"
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id flowA --force
+          Disabled flow "flowA"
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(0)
       expect(mutationStatuses()).toEqual([target])
     })
@@ -113,7 +203,21 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
     await inTerminal(async (terminal) => {
       await terminal.submit(`node bin/run.js flows ${command} --id flowA --force`)
       await terminal.waitCommand()
-      await terminal.getByText(`${past} flow "flowA"`).expect()
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id flowA --force
+          Enabled flow "flowA"
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id flowA --force
+          Disabled flow "flowA"
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(0)
       expect(mutationFields()).toEqual(['setContentFlowStatus'])
     })
@@ -126,9 +230,27 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
     await inTerminal(async (terminal) => {
       await terminal.submit(`node bin/run.js flows ${command} --id flowA --force --json 2>/dev/null`)
       await terminal.waitCommand()
-      await terminal.getByText('"id": "flowA"').expect()
-      await terminal.getByText(`"status": "${target}"`).expect()
-      await terminal.getByText(`${past} flow`).expect({not: true})
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id flowA --force --json 2>/dev/null
+          {
+            "id": "flowA",
+            "status": "ENABLED"
+          }
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id flowA --force --json 2>/dev/null
+          {
+            "id": "flowA",
+            "status": "DISABLED"
+          }
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(0)
     })
   })
@@ -146,17 +268,49 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
       await terminal.type('y')
       await terminal.keyboard.press('Enter')
       await terminal.waitCommand()
-      await terminal.getByText(`${past} flow "flowA"`).expect()
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable
+          ✔ Flow ID flowA
+          ✔ Are you sure you want to enable flow "flowA"? Yes
+          Enabled flow "flowA"
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable
+          ✔ Flow ID flowA
+          ✔ Are you sure you want to disable flow "flowA"? Yes
+          Disabled flow "flowA"
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(0)
     })
   })
 
   it(`${section}.7: --id omitted without a TTY errors and does not hang`, async () => {
     await inTerminal(async (terminal) => {
-      await terminal.submit(`node bin/run.js flows ${command} 2>&1 | cat`)
+      await terminal.submit(`set -o pipefail; node bin/run.js flows ${command} 2>&1 | cat`)
       await terminal.waitCommand()
-      await terminal.getByText('The --id flag is required').expect()
-      await terminal.getByText('Flow ID').expect({not: true})
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> set -o pipefail; node bin/run.js flows enable 2>&1 | cat
+           ›   Error: The --id flag is required
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> set -o pipefail; node bin/run.js flows disable 2>&1 | cat
+           ›   Error: The --id flag is required
+          >"
+        `)
+      }
+
+      await terminal.expectExitCode(2)
     })
   })
 
@@ -167,7 +321,21 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
     await inTerminal(async (terminal) => {
       await terminal.submit(`node bin/run.js flows ${command} --id bogus`)
       await terminal.waitCommand()
-      await terminal.getByText('Flow "bogus" does not exist on the hub assigned to profile "e2e"').expect()
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id bogus
+           ›   Error: Flow "bogus" does not exist on the hub assigned to profile "e2e"
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id bogus
+           ›   Error: Flow "bogus" does not exist on the hub assigned to profile "e2e"
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(2)
       expect(mutationFields()).toEqual([])
     })
@@ -181,7 +349,21 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
     await inTerminal(async (terminal) => {
       await terminal.submit(`node bin/run.js flows ${command} --id flowB --force`)
       await terminal.waitCommand()
-      await terminal.getByText('Flow "flowB" does not exist on the hub assigned to profile "e2e"').expect()
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id flowB --force
+           ›   Error: Flow "flowB" does not exist on the hub assigned to profile "e2e"
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id flowB --force
+           ›   Error: Flow "flowB" does not exist on the hub assigned to profile "e2e"
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(2)
       expect(mutationFields()).toEqual([])
     })
@@ -194,7 +376,31 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
     await inTerminal(async (terminal) => {
       await terminal.submit(`node bin/run.js flows ${command} --id flowA --force`)
       await terminal.waitCommand()
-      await terminal.getByText(`Failed to set flow "flowA" to ${target}`).expect()
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id flowA --force
+           ›   Error: Failed to set flow "flowA" to ENABLED
+           ›
+           ›   A detailed report has been saved to:
+           ›     <home>/.amplience/workforce/logs/error.log
+           ›
+           ›   Re-run with --verbose (or set DEBUG=1) to print the full stack trace.
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id flowA --force
+           ›   Error: Failed to set flow "flowA" to DISABLED
+           ›
+           ›   A detailed report has been saved to:
+           ›     <home>/.amplience/workforce/logs/error.log
+           ›
+           ›   Re-run with --verbose (or set DEBUG=1) to print the full stack trace.
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(1)
     })
   })
@@ -206,8 +412,21 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
     await inTerminal(async (terminal) => {
       await terminal.submit(`node bin/run.js flows ${command} --id flowA --force`)
       await terminal.waitCommand()
-      await terminal.getByText('Flow "flowA" does not exist on the hub assigned to profile "e2e"').expect()
-      await terminal.getByText('unexpected error').expect({not: true})
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id flowA --force
+           ›   Error: Flow "flowA" does not exist on the hub assigned to profile "e2e"
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id flowA --force
+           ›   Error: Flow "flowA" does not exist on the hub assigned to profile "e2e"
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(2)
       expect(mutationFields()).toEqual([])
     })
@@ -221,9 +440,31 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
     await inTerminal(async (terminal) => {
       await terminal.submit(`node bin/run.js flows ${command} --id flowA --force`)
       await terminal.waitCommand()
-      await terminal.getByText('Authentication failed. Check your credentials with "workforce whoami".').expect()
-      await terminal.getByText('file:///').expect({not: true})
-      await terminal.getByText('node:internal').expect({not: true})
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id flowA --force
+           ›   Error: Authentication failed. Check your credentials with "workforce whoami".
+           ›
+           ›   A detailed report has been saved to:
+           ›     <home>/.amplience/workforce/logs/error.log
+           ›
+           ›   Re-run with --verbose (or set DEBUG=1) to print the full stack trace.
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id flowA --force
+           ›   Error: Authentication failed. Check your credentials with "workforce whoami".
+           ›
+           ›   A detailed report has been saved to:
+           ›     <home>/.amplience/workforce/logs/error.log
+           ›
+           ›   Re-run with --verbose (or set DEBUG=1) to print the full stack trace.
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(1)
     })
   })
@@ -236,7 +477,21 @@ describe.each(setStatusCommands)('flows $command', ({command, initial, past, sec
     await inTerminal(async (terminal) => {
       await terminal.submit(`node bin/run.js flows ${command} --id flowB --force --profile hub-b`)
       await terminal.waitCommand()
-      await terminal.getByText(`${past} flow "flowB"`).expect()
+      await terminal.waitReady()
+      if (command === 'enable') {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows enable --id flowB --force --profile hub-b
+          Enabled flow "flowB"
+          >"
+        `)
+      } else {
+        expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+          "> node bin/run.js flows disable --id flowB --force --profile hub-b
+          Disabled flow "flowB"
+          >"
+        `)
+      }
+
       await terminal.expectExitCode(0)
       expect(mutationTokens()).toEqual(['token-b'])
     })
@@ -254,7 +509,22 @@ describe('flows duplicate', () => {
       await terminal.getByText('Description').expect()
       await terminal.keyboard.press('Enter')
       await terminal.waitCommand()
-      await terminal.getByText('flowCopy').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows duplicate --id flowA --label X --force
+        ✔ Description Generates product descriptions
+
+          ┌─────────────┬────────────────────────────────┐
+          │    Flow     │                                │
+          ├─────────────┼────────────────────────────────┤
+          │ ID          │ flowCopy                       │
+          ├─────────────┼────────────────────────────────┤
+          │ Label       │ X                              │
+          ├─────────────┼────────────────────────────────┤
+          │ Description │ Generates product descriptions │
+          └─────────────┴────────────────────────────────┘
+        >"
+      `)
       await terminal.expectExitCode(0)
       expect(variablesOf('CreateContentFlow', 'flow')).toEqual(['definitionA'])
       expect(variablesOf('CreateContentFlow', 'cmsHubId')).toEqual(['hub-1'])
@@ -268,7 +538,13 @@ describe('flows duplicate', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows duplicate --id flowB --label X --force')
       await terminal.waitCommand()
-      await terminal.getByText('does not belong to the hub of the selected profile').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows duplicate --id flowB --label X --force
+         ›   Error: Flow "flowB" does not belong to the hub of the selected profile. To copy a flow between hubs, use "workforce flows export --flow-id <value
+        > --with-dependencies" and "workforce flows import --with-dependencies" so hub-specific dependency IDs are remapped.
+        >"
+      `)
       await terminal.expectExitCode(2)
       expect(mutationFields()).toEqual([])
     })
@@ -281,7 +557,12 @@ describe('flows duplicate', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows duplicate --id bogus --label X --force')
       await terminal.waitCommand()
-      await terminal.getByText('No flow found with id "bogus"').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows duplicate --id bogus --label X --force
+         ›   Error: No flow found with id "bogus". Run "workforce flows list" to see available flow IDs.
+        >"
+      `)
       await terminal.expectExitCode(2)
       expect(mutationFields()).toEqual([])
     })
@@ -294,36 +575,54 @@ describe('flows duplicate', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows duplicate --id flowA --label X --force --json 2>/dev/null')
       await terminal.waitCommand()
-      await terminal.getByText('"id": "flowCopy"').expect()
-      await terminal.getByText('"label": "X"').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows duplicate --id flowA --label X --force --json 2>/dev/null
+        {
+          "cmsHub": {
+            "id": "hub-1"
+          },
+          "createdDate": "2026-01-01T00:00:00.000Z",
+          "description": "Generates product descriptions",
+          "flow": "definitionA",
+          "id": "flowCopy",
+          "label": "X",
+          "lastRunDate": null,
+          "status": "DISABLED",
+          "updatedDate": "2026-01-02T00:00:00.000Z"
+        }
+        >"
+      `)
       await terminal.expectExitCode(0)
     })
   })
 })
 
 describe('commands using fetchContentFlow', () => {
-  const flowFields = [
-    '"id": "flowA"',
-    '"label": "Product descriptions"',
-    '"description": "Generates product descriptions"',
-    '"status": "DISABLED"',
-    '"createdDate"',
-    '"updatedDate"',
-    '"lastRunDate": null',
-    '"cmsHub"',
-    '"id": "hub-1"',
-  ]
-
   it('4.get: flows get returns every field including cmsHub', async () => {
     environment.use(getFlowA('DISABLED'))
 
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows get --id flowA --json 2>/dev/null')
       await terminal.waitCommand()
-      for (const field of flowFields) {
-        await terminal.getByText(field).expect()
-      }
-
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows get --id flowA --json 2>/dev/null
+        {
+          "cmsHub": {
+            "id": "hub-1"
+          },
+          "createdDate": "2026-01-01T00:00:00.000Z",
+          "description": "Generates product descriptions",
+          "flow": "definitionA",
+          "id": "flowA",
+          "label": "Product descriptions",
+          "lastRunDate": null,
+          "status": "DISABLED",
+          "updatedDate": "2026-01-02T00:00:00.000Z"
+        }
+        >"
+      `)
       await terminal.expectExitCode(0)
     })
   })
@@ -334,7 +633,12 @@ describe('commands using fetchContentFlow', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows get --id bogus')
       await terminal.waitCommand()
-      await terminal.getByText('No flow found with id "bogus"').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows get --id bogus
+         ›   Error: No flow found with id "bogus". Run "workforce flows list" to see available flow IDs.
+        >"
+      `)
       await terminal.expectExitCode(2)
     })
   })
@@ -345,8 +649,24 @@ describe('commands using fetchContentFlow', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows get --id flowB --json 2>/dev/null')
       await terminal.waitCommand()
-      await terminal.getByText('"id": "flowB"').expect()
-      await terminal.getByText('"id": "hub-2"').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows get --id flowB --json 2>/dev/null
+        {
+          "cmsHub": {
+            "id": "hub-2"
+          },
+          "createdDate": "2026-01-01T00:00:00.000Z",
+          "description": "Generates product descriptions",
+          "flow": "definitionA",
+          "id": "flowB",
+          "label": "Product descriptions",
+          "lastRunDate": null,
+          "status": "DISABLED",
+          "updatedDate": "2026-01-02T00:00:00.000Z"
+        }
+        >"
+      `)
       await terminal.expectExitCode(0)
     })
   })
@@ -357,10 +677,26 @@ describe('commands using fetchContentFlow', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows export --flow-id flowA --json 2>/dev/null')
       await terminal.waitCommand()
-      for (const field of flowFields) {
-        await terminal.getByText(field).expect()
-      }
-
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows export --flow-id flowA --json 2>/dev/null
+        [
+          {
+            "cmsHub": {
+              "id": "hub-1"
+            },
+            "createdDate": "2026-01-01T00:00:00.000Z",
+            "description": "Generates product descriptions",
+            "flow": "definitionA",
+            "id": "flowA",
+            "label": "Product descriptions",
+            "lastRunDate": null,
+            "status": "DISABLED",
+            "updatedDate": "2026-01-02T00:00:00.000Z"
+          }
+        ]
+        >"
+      `)
       await terminal.expectExitCode(0)
     })
   })
@@ -371,7 +707,12 @@ describe('commands using fetchContentFlow', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows export --flow-id bogus')
       await terminal.waitCommand()
-      await terminal.getByText('No flow found with id "bogus"').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows export --flow-id bogus
+         ›   Error: No flow found with id "bogus". Run "workforce flows list" to see available flow IDs.
+        >"
+      `)
       await terminal.expectExitCode(2)
     })
   })
@@ -382,8 +723,26 @@ describe('commands using fetchContentFlow', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows export --flow-id flowB --json 2>/dev/null')
       await terminal.waitCommand()
-      await terminal.getByText('"id": "flowB"').expect()
-      await terminal.getByText('"id": "hub-2"').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows export --flow-id flowB --json 2>/dev/null
+        [
+          {
+            "cmsHub": {
+              "id": "hub-2"
+            },
+            "createdDate": "2026-01-01T00:00:00.000Z",
+            "description": "Generates product descriptions",
+            "flow": "definitionA",
+            "id": "flowB",
+            "label": "Product descriptions",
+            "lastRunDate": null,
+            "status": "DISABLED",
+            "updatedDate": "2026-01-02T00:00:00.000Z"
+          }
+        ]
+        >"
+      `)
       await terminal.expectExitCode(0)
     })
   })
@@ -395,7 +754,12 @@ describe('commands using fetchContentFlow', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows delete --id flowA --force')
       await terminal.waitCommand()
-      await terminal.getByText('Deleted flow "flowA"').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows delete --id flowA --force
+        Deleted flow "flowA"
+        >"
+      `)
       await terminal.expectExitCode(0)
       expect(mutationFields()).toEqual(['deleteContentFlow'])
     })
@@ -407,7 +771,12 @@ describe('commands using fetchContentFlow', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows delete --id bogus --force')
       await terminal.waitCommand()
-      await terminal.getByText('Flow "bogus" does not exist on the hub assigned to profile "e2e"').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows delete --id bogus --force
+         ›   Error: Flow "bogus" does not exist on the hub assigned to profile "e2e"
+        >"
+      `)
       await terminal.expectExitCode(2)
     })
   })
@@ -419,6 +788,21 @@ describe('commands using fetchContentFlow', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows update --id flowA --label New --force')
       await terminal.waitCommand()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows update --id flowA --label New --force
+
+          ┌─────────────┬────────────────────────────────┐
+          │    Flow     │                                │
+          ├─────────────┼────────────────────────────────┤
+          │ ID          │ flowA                          │
+          ├─────────────┼────────────────────────────────┤
+          │ Label       │ New                            │
+          ├─────────────┼────────────────────────────────┤
+          │ Description │ Generates product descriptions │
+          └─────────────┴────────────────────────────────┘
+        >"
+      `)
       await terminal.expectExitCode(0)
       expect(variablesOf('UpdateContentFlow', 'label')).toEqual(['New'])
     })
@@ -430,7 +814,12 @@ describe('commands using fetchContentFlow', () => {
     await inTerminal(async (terminal) => {
       await terminal.submit('node bin/run.js flows update --id bogus --label New --force')
       await terminal.waitCommand()
-      await terminal.getByText('Flow "bogus" does not exist on the hub assigned to profile "e2e"').expect()
+      await terminal.waitReady()
+      expect((await terminal.text({full: true})).replaceAll(environment.home, '<home>')).toMatchInlineSnapshot(`
+        "> node bin/run.js flows update --id bogus --label New --force
+         ›   Error: Flow "bogus" does not exist on the hub assigned to profile "e2e"
+        >"
+      `)
       await terminal.expectExitCode(2)
     })
   })

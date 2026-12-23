@@ -16,6 +16,34 @@ describe('tones import', () => {
     harness.environment.use(listTones([{description: 'Old tone', id: 'existing-tone', label: 'Existing tone'}]), createTone(), updateTone())
 
     const summary = await runJson<ImportResult>(`tones import --file ${quote(file)} --force --no-backup`)
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 1,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 0,
+          "updated": 1
+        },
+        "dryRun": false,
+        "outcomes": [
+          {
+            "action": "updated",
+            "targetId": "existing-tone",
+            "label": "Existing tone",
+            "sourceId": "source-existing"
+          },
+          {
+            "action": "created",
+            "targetId": "target-tone",
+            "label": "New tone",
+            "sourceId": "source-new"
+          }
+        ],
+        "total": 2
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 1, failed: 0, skipped: 0, updated: 1})
     expect(mutations().map((request) => request.operation)).toEqual([
@@ -38,10 +66,44 @@ describe('tones import', () => {
     harness.environment.use(listTones([]))
 
     const summary = await runJson<ImportResult>(`tones import --file ${quote(file)} --force --no-backup`)
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 0,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 2,
+          "updated": 0
+        },
+        "dryRun": false,
+        "outcomes": [
+          {
+            "action": "skipped",
+            "reason": "\\"Duplicate tone\\" appears more than once in the import data",
+            "label": "Duplicate tone",
+            "sourceId": "source-first"
+          },
+          {
+            "action": "skipped",
+            "reason": "\\"Duplicate tone\\" appears more than once in the import data",
+            "label": "Duplicate tone",
+            "sourceId": "source-second"
+          }
+        ],
+        "total": 2
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 0, failed: 0, skipped: 2, updated: 0})
     expect(mutations()).toEqual([])
   })
 
-  testEmptyImport(harness, 'tones', false)
+  testEmptyImport(harness, 'tones', false, (error) => {
+    expect(error).toMatchInlineSnapshot(`
+      " ›   Warning: ⚠️ Tones commands are deprecated and will be removed in a future release.
+       ›   Error: No tones found in "<workdir>/empty.json"
+      "
+    `)
+  })
 })

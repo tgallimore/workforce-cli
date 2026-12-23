@@ -4,8 +4,8 @@ import path from 'node:path'
 import {describe, expect, it} from 'vitest'
 
 import {mockMutation} from '../../mocks/api.js'
-import {instances, sourceExtension, sourceRelease, sourceReleaseId, targetExtension, targetExtensionId, targetRelease, targetReleaseId} from './entity-import.fixtures.js'
-import {type DependencyImportResult, quote, testEmptyImport, testUnresolvedDependencies, useImportHarness} from './import.harness.js'
+import {instances, sourceExtension, sourceRelease, targetExtension, targetExtensionId, targetRelease, targetReleaseId} from './entity-import.fixtures.js'
+import {type DependencyImportResult, normalizeLog, quote, testEmptyImport, testUnresolvedDependencies, useImportHarness} from './import.harness.js'
 import {listExtensions, listInstances, listReleases, mutation} from './import.mocks.js'
 
 const harness = useImportHarness()
@@ -35,6 +35,69 @@ describe('extensions instances import', () => {
       const summary = await runJson<DependencyImportResult>(
         `extensions instances import --file ${quote(file)} --dependencies-dir ${quote(harness.dependencies)}${flag} --force --no-backup`,
       )
+      if (withDependencies) {
+        expect(await harness.outputText()).toMatchInlineSnapshot(`
+          "{
+            "counts": {
+              "created": 1,
+              "deleted": 0,
+              "failed": 0,
+              "skipped": 0,
+              "updated": 1
+            },
+            "dependencies": {
+              "extension": {
+                "created": 1,
+                "deleted": 0,
+                "failed": 0,
+                "skipped": 0,
+                "updated": 0
+              },
+              "extension-release": {
+                "created": 1,
+                "deleted": 0,
+                "failed": 0,
+                "skipped": 0,
+                "updated": 0
+              }
+            },
+            "dryRun": false,
+            "total": 2
+          }
+          "
+        `)
+      } else {
+        expect(await harness.outputText()).toMatchInlineSnapshot(`
+          "{
+            "counts": {
+              "created": 1,
+              "deleted": 0,
+              "failed": 0,
+              "skipped": 0,
+              "updated": 1
+            },
+            "dependencies": {
+              "extension": {
+                "created": 0,
+                "deleted": 0,
+                "failed": 0,
+                "skipped": 1,
+                "updated": 0
+              },
+              "extension-release": {
+                "created": 0,
+                "deleted": 0,
+                "failed": 0,
+                "skipped": 1,
+                "updated": 0
+              }
+            },
+            "dryRun": false,
+            "total": 2
+          }
+          "
+        `)
+      }
 
       expect(summary.counts).toMatchObject({created: 1, failed: 0, skipped: 0, updated: 1})
       expect(mutations().map((request) => request.operation)).toEqual([
@@ -66,13 +129,102 @@ describe('extensions instances import', () => {
     const summary = await runJson<DependencyImportResult>(
       `extensions instances import --file ${quote(file)} --dependencies-dir ${quote(harness.dependencies)} --force --no-backup --log-file ${quote(log)}`,
     )
+    expect(await harness.outputText()).toMatchInlineSnapshot(`
+      "{
+        "counts": {
+          "created": 0,
+          "deleted": 0,
+          "failed": 0,
+          "skipped": 1,
+          "updated": 0
+        },
+        "dependencies": {
+          "extension": {
+            "created": 0,
+            "deleted": 0,
+            "failed": 0,
+            "skipped": 1,
+            "updated": 0
+          },
+          "extension-release": {
+            "created": 0,
+            "deleted": 0,
+            "failed": 0,
+            "skipped": 1,
+            "updated": 0
+          }
+        },
+        "dryRun": false,
+        "total": 1
+      }
+      "
+    `)
 
     expect(summary.counts).toMatchObject({created: 0, failed: 0, skipped: 1, updated: 0})
     expect(mutations()).toEqual([])
-    expect(await readFile(log, 'utf8')).toContain('Placeholder secret in env')
+    expect(normalizeLog(await readFile(log, 'utf8'), harness.workdir)).toMatchInlineSnapshot(`
+      "# <timestamp> — import 1 extension instance(s) from "<workdir>/instances.jsonl"
+      <timestamp> [INFO]  Importing 1 extension instance(s) from "<workdir>/instances.jsonl"...
+      <timestamp> [INFO]  Secret {{WORKFORCE_CLI:EXTENSIONS:Example:SECRET}} in "<workdir>/instances.jsonl" was not replaced by --secrets-file
+      <timestamp> [INFO]  Resolving 1 extension(s)...
+      <timestamp> [INFO]  Skipped extension "Shared extension" (matched an existing entity on the target hub - not modified (re-run with --with-dependencies to update it))
+      <timestamp> [INFO]  Resolved 1 extension(s): 0 created, 0 updated, 0 deleted, 1 skipped, 0 failed
+      <timestamp> [INFO]  Resolving 1 extension-release(s)...
+      <timestamp> [INFO]  Skipped extension-release "Shared release" (matched an existing entity on the target hub - not modified (re-run with --with-dependencies to update it))
+      <timestamp> [INFO]  Resolved 1 extension-release(s): 0 created, 0 updated, 0 deleted, 1 skipped, 0 failed
+      <timestamp> [INFO]  Importing 1 extension instance(s)...
+      <timestamp> [INFO]  Skipped extension instance "Existing instance" (Placeholder secret in env in the import data)
+      <timestamp> [INFO]  Imported 1 extension instance(s): 0 created, 0 updated, 0 deleted, 1 skipped, 0 failed
+      "
+    `)
   })
 
-  testUnresolvedDependencies(harness, {command: 'extensions instances', item: instances[0], list: () => listInstances([]), missing: sourceReleaseId})
+  testUnresolvedDependencies(harness, {
+    assertOutput(output, log, withDependencies) {
+      expect(output).toMatchInlineSnapshot(`
+        "{
+          "counts": {
+            "created": 0,
+            "deleted": 0,
+            "failed": 0,
+            "skipped": 1,
+            "updated": 0
+          },
+          "dependencies": {},
+          "dryRun": false,
+          "total": 1
+        }
+        "
+      `)
+      if (withDependencies) {
+        expect(log).toMatchInlineSnapshot(`
+          "# <timestamp> — import 1 extension instance(s) and their dependencies from "<workdir>/input.jsonl"
+          <timestamp> [INFO]  Importing 1 extension instance(s) and their dependencies from "<workdir>/input.jsonl"...
+          <timestamp> [INFO]  Importing 1 extension instance(s)...
+          <timestamp> [INFO]  Skipped extension instance "Existing instance" (has unresolved dependencies - extension "RXh0ZW5zaW9uOnNvdXJjZQ==" (not found in the dependency files), extension-release "RXh0ZW5zaW9uUmVsZWFzZTpzb3VyY2U=" (not found in the dependency files))
+          <timestamp> [INFO]  Imported 1 extension instance(s): 0 created, 0 updated, 0 deleted, 1 skipped, 0 failed
+          "
+        `)
+      } else {
+        expect(log).toMatchInlineSnapshot(`
+          "# <timestamp> — import 1 extension instance(s) from "<workdir>/input.jsonl"
+          <timestamp> [INFO]  Importing 1 extension instance(s) from "<workdir>/input.jsonl"...
+          <timestamp> [INFO]  Importing 1 extension instance(s)...
+          <timestamp> [INFO]  Skipped extension instance "Existing instance" (has unresolved dependencies - extension "RXh0ZW5zaW9uOnNvdXJjZQ==" (not found in the dependency files), extension-release "RXh0ZW5zaW9uUmVsZWFzZTpzb3VyY2U=" (not found in the dependency files))
+          <timestamp> [INFO]  Imported 1 extension instance(s): 0 created, 0 updated, 0 deleted, 1 skipped, 0 failed
+          "
+        `)
+      }
+    },
+    command: 'extensions instances',
+    item: instances[0],
+    list: () => listInstances([]),
+  })
 
-  testEmptyImport(harness, 'extensions instances', true)
+  testEmptyImport(harness, 'extensions instances', true, (error) => {
+    expect(error).toMatchInlineSnapshot(`
+      " ›   Error: No extension instances found in "<workdir>/empty.json"
+      "
+    `)
+  })
 })
